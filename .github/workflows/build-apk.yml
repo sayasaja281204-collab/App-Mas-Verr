@@ -1,11 +1,9 @@
-
 name: Build Android APK
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [ main ]
 
 permissions:
   contents: read
@@ -13,7 +11,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -28,31 +25,32 @@ jobs:
         uses: android-actions/setup-android@v4
 
       - name: Install Android SDK packages
-        run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Extract Android source ZIP
+      - name: Find and extract Android source ZIP
+        shell: bash
         run: |
-          unzip -o AutoAppSwitcher-Android-Source.zip
-          echo "=== Isi folder hasil ekstrak ==="
-          find . -maxdepth 4 -type f | head -200
+          echo "ZIP files in repository:"
+          find . -maxdepth 1 -type f -iname '*.zip' -print
 
-      - name: Find Android project
-        run: |
-          SETTINGS_FILE=$(find . \
-            -path './.git' -prune -o \
-            -type f \( -name settings.gradle -o -name settings.gradle.kts \) \
-            -print -quit)
-
-          if [ -z "$SETTINGS_FILE" ]; then
-            echo "ERROR: settings.gradle tidak ditemukan!"
+          ZIP_FILE="$(find . -maxdepth 1 -type f -iname '*FIXED*.zip' -print -quit)"
+          if [ -z "$ZIP_FILE" ]; then
+            ZIP_FILE="$(find . -maxdepth 1 -type f -iname 'AutoAppSwitcher-Android-Source*.zip' -print -quit)"
+          fi
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: Tidak ada ZIP source Android di root repository."
             exit 1
           fi
 
-          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Using ZIP: $ZIP_FILE"
+          unzip -o "$ZIP_FILE" -d .
 
-          echo "Project ditemukan: $PROJECT_DIR"
+          if [ ! -d "AutoAppSwitcher" ]; then
+            echo "ERROR: Folder AutoAppSwitcher tidak ditemukan setelah ZIP diekstrak."
+            echo "Isi direktori:"
+            ls -la
+            exit 1
+          fi
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -60,21 +58,13 @@ jobs:
           gradle-version: '8.9'
 
       - name: Build debug APK
-        run: |
-          cd "$PROJECT_DIR"
-
-          if [ -f gradlew ]; then
-            chmod +x gradlew
-            ./gradlew assembleDebug --stacktrace
-          else
-            gradle assembleDebug --stacktrace
-          fi
+        run: gradle -p AutoAppSwitcher assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: AutoAppSwitcher-debug-apk
-          path: '**/build/outputs/apk/debug/*.apk'
+          path: AutoAppSwitcher/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
           
