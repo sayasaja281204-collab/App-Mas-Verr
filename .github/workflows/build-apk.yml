@@ -33,40 +33,48 @@ jobs:
 
       - name: Extract Android source ZIP
         run: |
-          if [ ! -f AutoAppSwitcher-Android-Source.zip ]; then
-            echo "ERROR: Source ZIP tidak ditemukan!"
-            exit 1
-          fi
-
           unzip -o AutoAppSwitcher-Android-Source.zip
+          echo "=== Isi folder hasil ekstrak ==="
+          find . -maxdepth 4 -type f | head -200
 
-      - name: Check Android project
+      - name: Find Android project
         run: |
-          if [ ! -f AutoAppSwitcher/gradlew ]; then
-            echo "ERROR: gradlew tidak ditemukan!"
-            echo "Periksa struktur ZIP Android."
-            find . -maxdepth 4 -name gradlew
+          SETTINGS_FILE=$(find . \
+            -path './.git' -prune -o \
+            -type f \( -name settings.gradle -o -name settings.gradle.kts \) \
+            -print -quit)
+
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "ERROR: settings.gradle tidak ditemukan!"
             exit 1
           fi
 
-          if [ ! -f AutoAppSwitcher/app/build.gradle ] && [ ! -f AutoAppSwitcher/app/build.gradle.kts ]; then
-            echo "ERROR: File konfigurasi app Gradle tidak ditemukan!"
-            exit 1
-          fi
+          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          echo "Project ditemukan: $PROJECT_DIR"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
       - name: Build debug APK
-        working-directory: AutoAppSwitcher
         run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
+          cd "$PROJECT_DIR"
+
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug --stacktrace
+          else
+            gradle assembleDebug --stacktrace
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: AutoAppSwitcher-debug-apk
-          path: AutoAppSwitcher/app/build/outputs/apk/debug/app-debug.apk
+          path: '**/build/outputs/apk/debug/*.apk'
           if-no-files-found: error
           retention-days: 7
+          
