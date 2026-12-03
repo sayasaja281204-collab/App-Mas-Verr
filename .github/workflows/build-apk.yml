@@ -1,9 +1,11 @@
+
 name: Build Android APK
 
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -11,6 +13,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -25,19 +28,40 @@ jobs:
         uses: android-actions/setup-android@v4
 
       - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Extract Android source ZIP
+        run: |
+          if [ ! -f AutoAppSwitcher-Android-Source.zip ]; then
+            echo "ERROR: Source ZIP tidak ditemukan!"
+            exit 1
+          fi
+
+          unzip -o AutoAppSwitcher-Android-Source.zip
+
+      - name: Check Android project
+        run: |
+          if [ ! -f AutoAppSwitcher/gradlew ]; then
+            echo "ERROR: gradlew tidak ditemukan!"
+            echo "Periksa struktur ZIP Android."
+            find . -maxdepth 4 -name gradlew
+            exit 1
+          fi
+
+          if [ ! -f AutoAppSwitcher/app/build.gradle ] && [ ! -f AutoAppSwitcher/app/build.gradle.kts ]; then
+            echo "ERROR: File konfigurasi app Gradle tidak ditemukan!"
+            exit 1
+          fi
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
-      - name: Extract Android source ZIP
-        run: unzip -o AutoAppSwitcher-Android-Source.zip
 
       - name: Build debug APK
         working-directory: AutoAppSwitcher
-        run: gradle assembleDebug
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -46,4 +70,3 @@ jobs:
           path: AutoAppSwitcher/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
-          
